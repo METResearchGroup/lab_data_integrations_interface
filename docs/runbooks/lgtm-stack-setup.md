@@ -11,7 +11,7 @@ Mark provided https://jumbolaurel1950.grafana.net/ as the Grafana Cloud stack fo
 
 Local runs use the `grafana/otel-lgtm` container in the sections below.
 
-The dashboard uid in `bluesky_backfill_app/telemetry/dashboards/backfill_fetch_repos.json`, and why the live path is unknown, are recorded in [HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md).
+The live path for the dashboard "Bluesky Backfill - Lab Data Integrations" is TODO. The uid in `bluesky_backfill_app/telemetry/dashboards/backfill_fetch_repos.json`, and why that path is unknown, are in [HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md).
 
 ## Tools
 All of the following tools are packaged in a docker image, "docker-otel-lgtm"
