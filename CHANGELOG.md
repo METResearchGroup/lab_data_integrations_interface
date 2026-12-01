@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-01
+
+1. Runbooks now name https://jumbolaurel1950.grafana.net/ as the Grafana Cloud stack for telemetry from the API, Jetstream, and the backfill workers. Mark provided the URL. [PR #296](https://github.com/METResearchGroup/lab_data_integrations_interface/pull/296)
+
 ## 2026-11-12
 
 1. The weekly Bluesky backfill merge reads each new landing window once per table instead of once per `created_at` month. A week like 8 November should scan about 0.24 TiB instead of 5.47 TiB, and the `bluesky_backfill` workgroup stops a query above 300 GiB. [PR #293](https://github.com/METResearchGroup/lab_data_integrations_interface/pull/293)

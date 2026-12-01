@@ -71,6 +71,12 @@ by an env var the deployment could forget.
 
 ## Viewing data in Grafana Cloud
 
+Mark provided https://jumbolaurel1950.grafana.net/ as the Grafana Cloud stack for telemetry from the API, Jetstream, and the backfill workers.
+
+The API, Jetstream, and the backfill workers upload telemetry to `https://otlp-gateway-prod-us-east-3.grafana.net/otlp`.
+
+Because no Grafana API token in Secrets Manager (us-east-2) or in an environment variable can search https://jumbolaurel1950.grafana.net/api/search, the live path for the dashboard "Bluesky Backfill - Lab Data Integrations" is TODO. The file `bluesky_backfill_app/telemetry/dashboards/backfill_fetch_repos.json` has uid `bluesky-backfill`.
+
 1. **Application Observability** (guided, recommended first stop): in your
    Grafana Cloud stack, go to **Observability → Application**. Once the app
    has sent data (see
