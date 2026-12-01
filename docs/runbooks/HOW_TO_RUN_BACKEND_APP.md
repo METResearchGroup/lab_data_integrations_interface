@@ -3,8 +3,9 @@
 ## Overview
 
 This runbook covers starting `backend/` locally and how its telemetry is
-wired. See [HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md)
-for the Grafana Cloud stack this exports to.
+wired. Mark provided https://jumbolaurel1950.grafana.net/ as the Grafana
+Cloud stack for backend telemetry. See
+[HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md).
 
 ## Run
 

@@ -12,7 +12,8 @@ there is no datasource to create.
 
 ## Prerequisites
 
-- A Grafana Cloud account with a stack provisioned.
+- A Grafana Cloud account with a stack provisioned. Mark provided the stack
+  URL https://jumbolaurel1950.grafana.net/.
 - The ingester exporting to that stack. See
   [HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md) for
   the OTLP wiring; the dashboard is a view over that data and shows nothing
