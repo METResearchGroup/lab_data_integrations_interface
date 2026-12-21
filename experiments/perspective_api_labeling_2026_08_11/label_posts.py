@@ -157,6 +157,23 @@ def flush_labels(buffer: list[dict], tmp_dir: Path) -> tuple[Path, int]:
     return output_path, rows_flushed
 
 
+async def _labels_for_batch(batch: list[dict]) -> tuple[list[dict], bool]:
+    nonempty = [post for post in batch if post["text"].strip()]
+    empty = [post for post in batch if not post["text"].strip()]
+    labels: list[dict] = [empty_text_label(post) for post in empty]
+    if nonempty:
+        requests = [create_perspective_request(post["text"]) for post in nonempty]
+        responses = await process_perspective_batch_with_retries(requests)
+        labels.extend(create_labels(nonempty, responses))
+    return labels, bool(nonempty)
+
+
+def _flush_labeled_buffer(buffer: list[dict], tmp_dir: Path, progress: tqdm) -> None:
+    output_path, rows_flushed = flush_labels(buffer, tmp_dir)
+    progress.update(rows_flushed)
+    progress.set_postfix_str(f"flushed {output_path.relative_to(EXPERIMENT_DIR)}")
+
+
 async def label_posts(
     posts: list[dict],
     *,
@@ -170,32 +187,19 @@ async def label_posts(
 
     with tqdm(total=len(posts), unit="post", desc="labeling") as progress:
         for start in range(0, len(posts), batch_size):
-            batch = posts[start : start + batch_size]
-            nonempty = [post for post in batch if post["text"].strip()]
-            empty = [post for post in batch if not post["text"].strip()]
-
-            labels: list[dict] = [empty_text_label(post) for post in empty]
-            if nonempty:
-                requests = [create_perspective_request(post["text"]) for post in nonempty]
-                responses = await process_perspective_batch_with_retries(requests)
-                labels.extend(create_labels(nonempty, responses))
-
+            labels, called_api = await _labels_for_batch(posts[start : start + batch_size])
             buffer.extend(labels)
             labeled += len(labels)
 
             if len(buffer) >= flush_size:
-                output_path, rows_flushed = flush_labels(buffer, tmp_dir)
-                progress.update(rows_flushed)
-                progress.set_postfix_str(f"flushed {output_path.relative_to(EXPERIMENT_DIR)}")
+                _flush_labeled_buffer(buffer, tmp_dir, progress)
 
             # Stay under Perspective QPS between batches (skip delay after last batch).
-            if start + batch_size < len(posts) and nonempty:
+            if start + batch_size < len(posts) and called_api:
                 await asyncio.sleep(delay_seconds)
 
         if buffer:
-            output_path, rows_flushed = flush_labels(buffer, tmp_dir)
-            progress.update(rows_flushed)
-            progress.set_postfix_str(f"flushed {output_path.relative_to(EXPERIMENT_DIR)}")
+            _flush_labeled_buffer(buffer, tmp_dir, progress)
 
     return labeled
 

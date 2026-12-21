@@ -125,6 +125,77 @@ def build_summary(
     return summary
 
 
+def _results_table_row(summary: dict) -> str:
+    discovery = summary["discovery"]
+    analysis = summary["analysis"]
+    return (
+        f"| {summary['ablation']} | {summary['did_count']} | "
+        f"{summary['valid_did_count']} | {100 * summary['validity_rate']:.1f}% | "
+        f"{discovery['request_count']} | {discovery['runtime_seconds']:.2f} | "
+        f"{discovery['rate_limit_event_count']} | "
+        f"{analysis['getrepo_request_count']} | "
+        f"{analysis['getrepo_rate_limit_event_count']} | "
+        f"{analysis['getrepo_error_count']} |"
+    )
+
+
+def _comparison_line(summaries: list[dict]) -> str | None:
+    if len(summaries) >= 2:
+        ranked = sorted(summaries, key=lambda item: item["valid_did_count"], reverse=True)
+        winner = ranked[0]
+        runner_up = ranked[1]
+        delta = winner["valid_did_count"] - runner_up["valid_did_count"]
+        ranking = ", ".join(f"{item['ablation']}={item['valid_did_count']}" for item in ranked)
+        return (
+            f"{winner['ablation']} produced the most valid DIDs "
+            f"({winner['valid_did_count']} vs next {runner_up['valid_did_count']}, "
+            f"delta {delta}; ranking by valid count: {ranking})."
+        )
+    if summaries:
+        only = summaries[0]
+        return (
+            f"Only `{only['ablation']}` ran, with "
+            f"{only['valid_did_count']}/{only['did_count']} valid DIDs."
+        )
+    return None
+
+
+def _append_discovery_cost(lines: list[str], summaries: list[dict]) -> None:
+    lines.append("### Discovery cost")
+    lines.append("")
+    for summary in summaries:
+        discovery = summary["discovery"]
+        lines.append(
+            f"- {summary['ablation']}: {discovery['request_count']} requests, "
+            f"{discovery['runtime_seconds']:.2f}s, "
+            f"{discovery['rate_limit_event_count']} rate-limit events."
+        )
+        extra = discovery.get("extra") or {}
+        for key, value in extra.items():
+            lines.append(f"  - `{key}`: `{value}`")
+    lines.append("")
+
+
+def _error_breakdown_parts(analysis: dict) -> str:
+    breakdown = analysis.get("getrepo_error_breakdown") or {}
+    if breakdown:
+        return ", ".join(f"{key}={value}" for key, value in sorted(breakdown.items()))
+    return "none"
+
+
+def _append_error_breakdown(lines: list[str], summaries: list[dict]) -> None:
+    lines.append("### getRepo error breakdown")
+    lines.append("")
+    for summary in summaries:
+        analysis = summary["analysis"]
+        lines.append(
+            f"- {summary['ablation']}: {_error_breakdown_parts(analysis)} "
+            f"(DIDs that hit a 429 at least once during retries: "
+            f"{analysis['getrepo_rate_limit_event_count']})"
+        )
+    lines.append("")
+
+
 def write_results_md(summaries: list[dict], run_started: datetime) -> str:
     """Render RESULTS.md comparison text from ablation summaries."""
     lines: list[str] = []
@@ -183,52 +254,15 @@ def write_results_md(summaries: list[dict], run_started: datetime) -> str:
         "getRepo rate-limits | getRepo errors |"
     )
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
-    for summary in summaries:
-        discovery = summary["discovery"]
-        analysis = summary["analysis"]
-        lines.append(
-            f"| {summary['ablation']} | {summary['did_count']} | "
-            f"{summary['valid_did_count']} | {100 * summary['validity_rate']:.1f}% | "
-            f"{discovery['request_count']} | {discovery['runtime_seconds']:.2f} | "
-            f"{discovery['rate_limit_event_count']} | "
-            f"{analysis['getrepo_request_count']} | "
-            f"{analysis['getrepo_rate_limit_event_count']} | "
-            f"{analysis['getrepo_error_count']} |"
-        )
+    lines.extend(_results_table_row(summary) for summary in summaries)
     lines.append("")
     lines.append("## Comparison")
     lines.append("")
-    if len(summaries) >= 2:
-        ranked = sorted(summaries, key=lambda item: item["valid_did_count"], reverse=True)
-        winner = ranked[0]
-        runner_up = ranked[1]
-        delta = winner["valid_did_count"] - runner_up["valid_did_count"]
-        ranking = ", ".join(f"{item['ablation']}={item['valid_did_count']}" for item in ranked)
-        lines.append(
-            f"{winner['ablation']} produced the most valid DIDs "
-            f"({winner['valid_did_count']} vs next {runner_up['valid_did_count']}, "
-            f"delta {delta}; ranking by valid count: {ranking})."
-        )
-    elif summaries:
-        only = summaries[0]
-        lines.append(
-            f"Only `{only['ablation']}` ran, with "
-            f"{only['valid_did_count']}/{only['did_count']} valid DIDs."
-        )
+    comparison = _comparison_line(summaries)
+    if comparison is not None:
+        lines.append(comparison)
     lines.append("")
-    lines.append("### Discovery cost")
-    lines.append("")
-    for summary in summaries:
-        discovery = summary["discovery"]
-        lines.append(
-            f"- {summary['ablation']}: {discovery['request_count']} requests, "
-            f"{discovery['runtime_seconds']:.2f}s, "
-            f"{discovery['rate_limit_event_count']} rate-limit events."
-        )
-        extra = discovery.get("extra") or {}
-        for key, value in extra.items():
-            lines.append(f"  - `{key}`: `{value}`")
-    lines.append("")
+    _append_discovery_cost(lines, summaries)
     lines.append("### Interpretation")
     lines.append("")
     lines.append(
@@ -267,21 +301,7 @@ def write_results_md(summaries: list[dict], run_started: datetime) -> str:
         "production readiness."
     )
     lines.append("")
-    lines.append("### getRepo error breakdown")
-    lines.append("")
-    for summary in summaries:
-        analysis = summary["analysis"]
-        breakdown = analysis.get("getrepo_error_breakdown") or {}
-        if breakdown:
-            parts = ", ".join(f"{key}={value}" for key, value in sorted(breakdown.items()))
-        else:
-            parts = "none"
-        lines.append(
-            f"- {summary['ablation']}: {parts} "
-            f"(DIDs that hit a 429 at least once during retries: "
-            f"{analysis['getrepo_rate_limit_event_count']})"
-        )
-    lines.append("")
+    _append_error_breakdown(lines, summaries)
     lines.append("## Artifacts")
     lines.append("")
     lines.append("Per ablation under `data/<ablation>/`:")
