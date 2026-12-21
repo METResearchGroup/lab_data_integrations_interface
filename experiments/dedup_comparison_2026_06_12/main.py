@@ -109,6 +109,50 @@ def run_backend(
     return results
 
 
+def _selected_result_backends(
+    sqlite_results: dict,
+    dynamodb_results: dict,
+    athena_results: dict,
+    duckdb_results: dict,
+) -> list[tuple[str, dict]]:
+    backends: list[tuple[str, dict]] = []
+    if sqlite_results:
+        backends.append(("S3+SQLite", sqlite_results))
+    if dynamodb_results:
+        backends.append(("DynamoDB", dynamodb_results))
+    if athena_results:
+        backends.append(("S3+Athena", athena_results))
+    if duckdb_results:
+        backends.append(("S3+DuckDB", duckdb_results))
+    return backends
+
+
+def _add_backend_result_rows(
+    table: Table,
+    backend_name: str,
+    results: dict,
+    table_sizes: list[int],
+) -> None:
+    first_row = True
+    for table_size in table_sizes:
+        for batch_size in BATCH_SIZES:
+            key = f"batch_{batch_size}_table_{table_size}"
+            if key not in results:
+                continue
+            row = results[key]
+            table.add_row(
+                backend_name if first_row else "",
+                f"{batch_size:,}",
+                f"{table_size:,}",
+                f"{row['check_latency']['ms']:.1f}ms",
+                f"{row['write_latency']['ms']:.1f}ms",
+                f"{row['end_to_end_latency']['ms']:.1f}ms",
+                str(row["http_call_count"]),
+                f"{row['peak_rss_mb']:.1f}",
+            )
+            first_row = False
+
+
 def print_results_table(
     sqlite_results: dict,
     dynamodb_results: dict,
@@ -132,35 +176,10 @@ def print_results_table(
     table.add_column("HTTP Calls", justify="right", style="white")
     table.add_column("RSS MB", justify="right", style="magenta")
 
-    backends = []
-    if sqlite_results:
-        backends.append(("S3+SQLite", sqlite_results))
-    if dynamodb_results:
-        backends.append(("DynamoDB", dynamodb_results))
-    if athena_results:
-        backends.append(("S3+Athena", athena_results))
-    if duckdb_results:
-        backends.append(("S3+DuckDB", duckdb_results))
-
-    for backend_name, results in backends:
-        first_row = True
-        for table_size in table_sizes:
-            for batch_size in BATCH_SIZES:
-                key = f"batch_{batch_size}_table_{table_size}"
-                if key not in results:
-                    continue
-                r = results[key]
-                table.add_row(
-                    backend_name if first_row else "",
-                    f"{batch_size:,}",
-                    f"{table_size:,}",
-                    f"{r['check_latency']['ms']:.1f}ms",
-                    f"{r['write_latency']['ms']:.1f}ms",
-                    f"{r['end_to_end_latency']['ms']:.1f}ms",
-                    str(r["http_call_count"]),
-                    f"{r['peak_rss_mb']:.1f}",
-                )
-                first_row = False
+    for backend_name, results in _selected_result_backends(
+        sqlite_results, dynamodb_results, athena_results, duckdb_results
+    ):
+        _add_backend_result_rows(table, backend_name, results, table_sizes)
 
     console.print()
     console.print(table)

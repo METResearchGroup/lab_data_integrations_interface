@@ -94,6 +94,35 @@ def _retry_sleep_seconds(retry_after: str | None) -> float:
     return 5.0
 
 
+def _parse_plc_export_body(body: str) -> list[dict[str, Any]]:
+    lines = [line for line in body.splitlines() if line.strip()]
+    return [json.loads(line) for line in lines]
+
+
+def _read_plc_page(url: str, urlopen: UrlOpen) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    with urlopen(url, timeout=120) as resp:
+        headers = {k: v for k, v in resp.headers.items()}
+        body = resp.read().decode("utf-8")
+    return _parse_plc_export_body(body), _rate_limit_headers(headers)
+
+
+def _record_plc_rate_limit(
+    exc: urllib.error.HTTPError,
+    rate_limit_events: list[RateLimitEvent],
+) -> str | None:
+    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+    rate_limit_events.append(
+        RateLimitEvent(
+            source="plc.directory/export",
+            at_unix=time.time(),
+            status_code=429,
+            detail=str(exc),
+            retry_after=retry_after,
+        )
+    )
+    return retry_after
+
+
 def _fetch_plc_page(
     after: str,
     urlopen: UrlOpen,
@@ -105,27 +134,12 @@ def _fetch_plc_page(
     url = f"{PLC_EXPORT_URL}?{params}"
     while True:
         try:
-            with urlopen(url, timeout=120) as resp:
-                headers = {k: v for k, v in resp.headers.items()}
-                body = resp.read().decode("utf-8")
-            lines = [line for line in body.splitlines() if line.strip()]
-            ops = [json.loads(line) for line in lines]
-            return ops, _rate_limit_headers(headers)
+            return _read_plc_page(url, urlopen)
         except urllib.error.HTTPError as exc:
-            retry_after = exc.headers.get("Retry-After") if exc.headers else None
-            if exc.code == 429:
-                rate_limit_events.append(
-                    RateLimitEvent(
-                        source="plc.directory/export",
-                        at_unix=time.time(),
-                        status_code=429,
-                        detail=str(exc),
-                        retry_after=retry_after,
-                    )
-                )
-                sleep(_retry_sleep_seconds(retry_after))
-                continue
-            raise
+            if exc.code != 429:
+                raise
+            retry_after = _record_plc_rate_limit(exc, rate_limit_events)
+            sleep(_retry_sleep_seconds(retry_after))
 
 
 def _append_unique_dids_from_ops(

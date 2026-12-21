@@ -373,9 +373,7 @@ class JevScorer:
                 self._sleep_fn(self._retry_delay(error, attempt))
                 continue
             latency_ms = (self._clock() - started) * 1000.0
-            return parse_response(
-                request, response, self._classifier.model, latency_ms, attempt
-            )
+            return parse_response(request, response, self._classifier.model, latency_ms, attempt)
         raise AssertionError("unreachable")
 
     def _retry_delay(self, error: Exception, attempt: int) -> float:
