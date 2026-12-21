@@ -117,6 +117,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
 
+[tool.complexipy]
+max-complexity-allowed = 15
+
 [tool.pyright]
 pythonVersion = "3.11"
 typeCheckingMode = "standard"
