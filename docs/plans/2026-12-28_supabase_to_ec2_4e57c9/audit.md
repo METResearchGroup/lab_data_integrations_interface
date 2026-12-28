@@ -2,7 +2,7 @@
 
 The lab data integrations interface currently runs hosted Supabase for sign-in, and this audit lists the files that depend on that project. The matching proposal is `proposal.md` in this folder. Production code and infrastructure stayed unchanged.
 
-The hosted project URL and keys stay out of git. They live in AWS Secrets Manager secret `lab-data-integrations-supabase-public` in `us-east-2`. Live checks used that secret and printed only status codes, setting names, and public metadata.
+The hosted project URL and keys stay out of git. They live in AWS Secrets Manager secret `lab-data-integrations-supabase-public` in `us-east-2`. Public HTTP checks used that secret and printed only status codes, setting names, and public metadata. A later org inspection, supplied as verified live findings, filled in catalog, row counts, and billing.
 
 ## What Supabase is used for
 
@@ -10,9 +10,37 @@ The interface uses hosted Supabase as an authentication service. The UI signs pe
 
 Bluesky, Reddit, and Twitter records stay in S3, Glue, Athena, and DynamoDB. Query results are mailed from Gmail. The UI and API do not read an application table through PostgREST.
 
-## Live project, measured on 2026-12-28
+## Live project
 
-The live checks used the public project URL and the publishable key. A secret API key was not used, and users were not listed.
+The active LDI project is `lab_data_integrations_interface`, ref `ryjtyyrtbnjjfxnssxjc`, in org `mark-torres10's Org` on the Pro plan. The project region is `ca-central-1`. Postgres is 17.6. Status is `ACTIVE_HEALTHY`.
+
+### Org inspection, verified live findings
+
+| Check | Result |
+| --- | --- |
+| `public` or custom app tables | Zero. |
+| Edge Functions | Zero. |
+| Storage buckets or objects | Zero. |
+| Realtime subscriptions | Zero. |
+| Development branches | Zero. |
+| Live data | Only `auth.*`. |
+
+| Auth table | Rows |
+| --- | --- |
+| `auth.users` | 5 |
+| `auth.identities` | 5 |
+| `auth.sessions` | 4 |
+| `auth.refresh_tokens` | 11 |
+| `auth.mfa_amr_claims` | 5 |
+| `auth.flow_state` | 4 |
+
+The only live data is Auth data for five users. `auth.mfa_amr_claims` has one row per user. The UI has no MFA enrollment screen, and public Auth settings have passkeys off, so those five rows are recorded as present without treating MFA as a product feature the app exposes.
+
+Billing for Nov 21 to Dec 20, 2026: egress was 0.00001 GB ($0.00). Micro compute was billed 720 hours ($9.68 per month) because the project stays active as an always-on Postgres Micro VM. The org Pro plan fee is separate from that project compute line, and this audit did not read the full org invoice.
+
+### Public HTTP checks on 2026-12-28
+
+The public checks used the project URL and the publishable key. A secret API key was not used for those HTTP checks.
 
 | Check | Result |
 | --- | --- |
@@ -30,7 +58,7 @@ The hook result shows that `public.hook_restrict_signup_by_email_domain` exists 
 
 Signup is allowed, and email confirmation is required, which matches the self-serve signup runbook. The live SMTP host, email templates, OTP length, Site URL, and whether the Before User Created hook is attached are dashboard settings. The public Auth settings endpoint does not return those fields. The runbooks say the confirm-signup template must send `{{ .Token }}` as a 6-digit code, OTP expiry is 3600 seconds, and custom SMTP is required because the built-in sender only mails project team members.
 
-User count, password hashes, and invite state were not read. A secret key or the dashboard is required for those fields.
+Password hashes were not copied into this audit. Invite state was not listed.
 
 ## Database objects
 
@@ -40,17 +68,15 @@ The repository has no `.sql` migration files and no Terraform for Supabase. Sche
 
 | Object | Where it lives | Role |
 | --- | --- | --- |
-| GoTrue `auth` schema, including users, identities, sessions, and refresh tokens | Hosted Postgres, managed by Supabase Auth | Accounts, password hashes, email confirmation, invites. |
+| GoTrue `auth` schema, including users, identities, sessions, and refresh tokens | Hosted Postgres 17.6, managed by Supabase Auth | Accounts, password hashes, email confirmation, invites. Live row counts are in the table above. |
 | `public.hook_restrict_signup_by_email_domain(event jsonb)` | Documented in `docs/runbooks/HOW_TO_ENABLE_SELF_SERVE_SIGNUP.md`. Live RPC exists, as measured above. | Before User Created hook. Allows `@kellogg.northwestern.edu`, `@u.northwestern.edu`, and `@northwestern.edu`, plus one extra allow-list address written in the runbook. |
 | Auth hook attachment "Before User Created" | Dashboard, Authentication, Hooks | Calls the SQL function on signup. Without the hook, `POST /auth/v1/signup` is public because the publishable key ships in the browser. |
 
-### Objects this audit did not find in the repository
+### Objects the repository and the live project do not have
 
-There are no application tables, views, indexes, triggers, or row-level security policies in git. There is no `supabase/` folder, no seed file, and no checked-in PostgREST config.
+There are no application tables, views, indexes, triggers, or row-level security policies in git. There is no `supabase/` folder, no seed file, and no checked-in PostgREST config. The org inspection found zero `public` or custom app tables, zero Edge Functions, zero Storage buckets or objects, zero Realtime subscriptions, and zero development branches.
 
-Hosted Supabase still runs Postgres extensions and the `auth`, `storage`, and related schemas even when the app does not call them. A full catalog dump needs the secret key or a database password. Neither credential was available, so the public checks above are the limit of the live catalog claim.
-
-`pg_graphql` is not enabled, as measured. Storage has no buckets, as measured.
+`pg_graphql` is not enabled, as measured on the public GraphQL path.
 
 ## Auth flows
 
@@ -80,7 +106,7 @@ After signup, the form asks for a 6-digit code and calls `supabase.auth.verifyOt
 
 Cloudflare Access is a separate gate in front of the preview UI and API hosts. `cloudflare/access/apply_preview_access.py` allows `@northwestern.edu`, `@u.northwestern.edu`, `@kellogg.northwestern.edu`, and one Gmail address, with a one-time PIN. `/health` and `/query` skip Access. `/query` still requires the Supabase bearer token.
 
-`docs/runbooks/HOW_TO_DEPLOY_TO_CLOUDFLARE.md` says Access is not enabled on the account yet, because the Access apps API returned HTTP 403 `access.api.error.not_enabled`. Access does not replace Supabase Auth. The browser still talks to Supabase for login, and the API still verifies the Supabase JWT.
+`docs/runbooks/HOW_TO_DEPLOY_TO_CLOUDFLARE.md` says Access is not enabled on the account yet, because the Access apps API returned HTTP 403 `access.api.error.not_enabled`. Access does not replace Supabase Auth. The browser still talks to Supabase for login, and the API still verifies the Supabase JWT. Access also does not give `/query` a password account, a 6-digit signup code, or an invite link.
 
 ### Custom SMTP and email
 
@@ -88,7 +114,7 @@ Signup codes and invites go out through Supabase Auth mail. The runbook requires
 
 ## Edge Functions, Storage, Realtime, cron, webhooks
 
-The repository has no Supabase Edge Function source, no Storage upload code, no Realtime subscription, no `pg_cron` job, and no Auth webhook handler. Live Storage has zero buckets. Live Functions returned 404. Realtime's root path returned 401 without a usable public probe. The product does not call those APIs.
+The repository has no Supabase Edge Function source, no Storage upload code, no Realtime subscription, no `pg_cron` job, and no Auth webhook handler. The org inspection found zero Edge Functions, zero Storage buckets or objects, and zero Realtime subscriptions. The product does not call those APIs.
 
 ## Code, config, and secret touchpoints
 
@@ -166,8 +192,12 @@ Account `517478598677` in `us-east-2` currently has zero EC2 instances and zero 
 
 ## What a move to EC2 has to replace
 
-A replacement has to keep email signup with the domain hook, 6-digit email OTP, password sign-in, invite links, cookie sessions through `@supabase/ssr`, and ES256 JWKS verification in `backend/auth.py`. Custom SMTP also has to stay. Storage, Realtime, Edge Functions, and an application schema can stay unused, because the product does not call them.
+A replacement has to keep email signup with the domain hook, 6-digit email OTP, password sign-in, invite links, cookie sessions, and a bearer token that `POST /query` can check for an email. Custom SMTP also has to stay. Storage, Realtime, Edge Functions, and an application schema can stay unused, because the live project and the product do not use them.
+
+The live Auth set is small: 5 users, 5 identities, 4 sessions, 11 refresh tokens, 5 `mfa_amr_claims` rows, and 4 `flow_state` rows. A cutover can copy users and identities, drop in-flight `flow_state`, and ask people to sign in again.
 
 The host checks in `lib/aws/secrets_env.py`, `scripts/set_api_supabase_url.py`, and `ui/scripts/require-public-env.mjs` currently require a `supabase.co` host. Any new Auth URL will fail those checks until they change.
 
 The public APIs used here do not export the live JWT signing private key. A cutover should assume new signing keys, which means current sessions stop working and people sign in again. Password hashes can still move if the `auth` schema is restored onto a compatible GoTrue.
+
+Because the live workload is five Auth users and almost no egress, a later proposal can compare self-hosted GoTrue on EC2 with a smaller Auth service on EC2, and with Cloudflare Access or another AWS identity service. The current clients still speak Supabase Auth HTTP, so any replacement that leaves that API has to rewrite the UI session code and `backend/auth.py`.
