@@ -200,4 +200,4 @@ The host checks in `lib/aws/secrets_env.py`, `scripts/set_api_supabase_url.py`, 
 
 The public APIs used here do not export the live JWT signing private key. A cutover should assume new signing keys, which means current sessions stop working and people sign in again. Password hashes can still move if the `auth` schema is restored onto a compatible GoTrue.
 
-Because the live workload is five Auth users and almost no egress, a later proposal can compare self-hosted GoTrue on EC2 with a smaller Auth service on EC2, and with Cloudflare Access or another AWS identity service. The current clients still speak Supabase Auth HTTP, so any replacement that leaves that API has to rewrite the UI session code and `backend/auth.py`.
+The live workload is five Auth users and almost no egress. The matching proposal compares self-hosted GoTrue on EC2 with a smaller Auth service on EC2, and with Cloudflare Access or another AWS identity service. The current clients still speak Supabase Auth HTTP, so any replacement that leaves that API has to rewrite the UI session code and `backend/auth.py`.
