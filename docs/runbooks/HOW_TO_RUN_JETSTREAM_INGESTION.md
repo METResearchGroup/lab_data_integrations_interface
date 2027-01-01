@@ -62,8 +62,11 @@ no-ops. Ingestion is unaffected — nothing is exported, and nothing crashes.
 
 ## Viewing the data
 
-See [HOW_TO_SETUP_JETSTREAM_DASHBOARD.md](HOW_TO_SETUP_JETSTREAM_DASHBOARD.md)
-for the Grafana dashboard over these metrics and logs.
+Mark provided https://jumbolaurel1950.grafana.net/ as the Grafana Cloud stack for Jetstream metrics and logs.
+
+The Jetstream dashboard import steps are in [HOW_TO_SETUP_JETSTREAM_DASHBOARD.md](HOW_TO_SETUP_JETSTREAM_DASHBOARD.md).
+
+The backfill dashboard path is TODO in [HOW_TO_ADD_OBSERVABILITY_GRAFANA.md](HOW_TO_ADD_OBSERVABILITY_GRAFANA.md).
 
 ## Deploying
 
